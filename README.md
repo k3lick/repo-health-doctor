@@ -1,5 +1,10 @@
 # repo-health-doctor
 
+**Live demo:** <https://repo-health-doctor.100kelick.workers.dev> — an
+online snippet scanner (paste code, get findings). Snippet scanning only:
+full repo audits (git history, branch fixes) need git + filesystem and
+stay self-hosted via the CLI below.
+
 A CLI + web dashboard that audits any local git repo and applies **safe**
 fixes — productising a nine-repo backend-hardening run.
 
