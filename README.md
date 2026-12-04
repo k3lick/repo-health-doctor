@@ -1,9 +1,17 @@
 # repo-health-doctor
 
-**Live demo:** <https://repo-health-doctor.100kelick.workers.dev> — an
-online snippet scanner (paste code, get findings). Snippet scanning only:
-full repo audits (git history, branch fixes) need git + filesystem and
-stay self-hosted via the CLI below.
+**Live service:** <https://repo-health-doctor.100kelick.workers.dev> — scan
+pasted code, or audit any public GitHub repo by URL (`owner/name` or a
+full github.com URL). Repo audits fetch the file tree via the GitHub API
+and scan text files from raw.githubusercontent.com with the same checks
+as the CLI below, plus the structural checks (tests, `.env.example`, CI,
+README install section). Caps: 100 files per audit, 512 KB per file;
+binaries and vendor directories (`node_modules`, `.git`, …) are skipped,
+and the result says so when a cap applies. GitHub's unauthenticated API
+limit (60 requests/hour per IP) applies — when it is hit the service
+returns a clear error with the reset time; results are cached per
+commit. Applying fixes (branch commits) still needs git + filesystem, so
+fixes stay self-hosted via the CLI below.
 
 A CLI + web dashboard that audits any local git repo and applies **safe**
 fixes — productising a nine-repo backend-hardening run.
