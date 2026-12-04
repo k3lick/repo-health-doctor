@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>repo-health-doctor</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0d1117; color: #e6edf3; }
+  main { max-width: 960px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { font-size: 1.4rem; }
+  .sub { color: #8b949e; }
+  .card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+  input[type=text] { width: 100%; box-sizing: border-box; padding: .6rem; border-radius: 6px; border: 1px solid #30363d; background: #0d1117; color: #e6edf3; }
+  button { background: #238636; color: #fff; border: 0; border-radius: 6px; padding: .55rem 1rem; cursor: pointer; margin-top: .6rem; }
+  button.secondary { background: #21262d; border: 1px solid #30363d; }
+  button:disabled { opacity: .5; cursor: default; }
+  .sev { font-weight: 700; text-transform: uppercase; font-size: .75rem; padding: .1rem .45rem; border-radius: 4px; }
+  .critical { background: #b62324; } .high { background: #9e6a03; }
+  .medium { background: #1f6feb; } .low { background: #30363d; }
+  table { border-collapse: collapse; width: 100%; margin-top: .5rem; }
+  td, th { border: 1px solid #30363d; padding: .4rem; text-align: left; vertical-align: top; font-size: .9rem; }
+  code { color: #f0b429; word-break: break-all; }
+  .err { color: #f85149; white-space: pre-wrap; }
+  .ok { color: #3fb950; }
+  label.fix { display: block; margin: .35rem 0; }
+  .badge { font-size: .75rem; border: 1px solid #30363d; border-radius: 4px; padding: .1rem .4rem; color: #8b949e; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🩺 repo-health-doctor</h1>
+  <p class="sub">Audit any local git repo. Fixes land <strong>only</strong> on a new
+  branch <code>health-doctor/fixes</code> — never on main, never auto-merged.
+  Dry-run by default. Secret values are never shown. <span class="badge" id="aiBadge">AI: checking…</span></p>
+
+  <div class="card">
+    <label for="path">Repository path (on this machine)</label>
+    <input type="text" id="path" placeholder="/home/you/projects/my-repo">
+    <button id="auditBtn">Run audit</button>
+    <button id="htmlBtn" class="secondary" disabled>Open HTML report</button>
+    <p class="err" id="auditErr"></p>
+    <p id="summary"></p>
+    <div id="findings"></div>
+  </div>
+
+  <div class="card" id="fixCard" style="display:none">
+    <h2>Safe fixes</h2>
+    <div id="fixList"></div>
+    <label class="fix"><input type="checkbox" id="applyBox"> Apply for real (unchecked = dry run, changes nothing)</label>
+    <button id="fixBtn">Run fixes</button>
+    <p class="err" id="fixErr"></p>
+    <pre id="fixOut"></pre>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let lastPath = "";
+
+fetch("/healthz").then(r => r.json()).then(d => {
+  $("aiBadge").textContent = d.ai_enabled ? "AI explanations: ON" : "AI explanations: off (no key)";
+}).catch(() => { $("aiBadge").textContent = "AI: unknown"; });
+
+$("auditBtn").onclick = async () => {
+  $("auditErr").textContent = ""; $("findings").innerHTML = ""; $("summary").textContent = "Auditing…";
+  lastPath = $("path").value.trim();
+  try {
+    const r = await fetch("/api/audit", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({path: lastPath})});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    const s = d.summary;
+    $("summary").innerHTML = `Critical <b>${s.critical}</b> · High <b>${s.high}</b> · Medium <b>${s.medium}</b> · Low <b>${s.low}</b><br><em>${esc(d.note)}</em><br><em>${esc(d.ai_note)}</em>`;
+    $("findings").innerHTML = "<table><tr><th>Severity</th><th>Check</th><th>Pattern</th><th>Location</th><th>Finding</th></tr>" +
+      (d.findings.map(f => `<tr><td><span class="sev ${esc(f.severity)}">${esc(f.severity)}</span></td><td>${esc(f.check)}</td><td>${esc(f.pattern_type)}</td><td>${esc(f.file)}${f.line ? ":" + f.line : ""}</td><td>${esc(f.message)}${f.ai_explanation ? `<br><em>AI: ${esc(f.ai_explanation)}</em>` : ""}<br><code>${esc(f.snippet)}</code></td></tr>`).join("") || '<tr><td colspan="5">No findings.</td></tr>') + "</table>";
+    $("htmlBtn").disabled = false;
+    $("fixList").innerHTML = (d.available_fixes || []).map(f =>
+      `<label class="fix"><input type="checkbox" class="fixId" value="${esc(f)}" checked> ${esc(f)}</label>`).join("") || "<p>No fixes available for these findings.</p>";
+    $("fixCard").style.display = "block";
+  } catch (e) { $("auditErr").textContent = e.message; $("summary").textContent = ""; }
+};
+
+$("htmlBtn").onclick = () => {
+  if (lastPath) window.open("/api/report.html?path=" + encodeURIComponent(lastPath), "_blank");
+};
+
+$("fixBtn").onclick = async () => {
+  $("fixErr").textContent = ""; $("fixOut").textContent = "Working…";
+  const fixes = [...document.querySelectorAll(".fixId:checked")].map(x => x.value);
+  try {
+    const r = await fetch("/api/fix", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({path: lastPath, fixes, dry_run: !$("applyBox").checked})});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    $("fixOut").innerHTML = esc(JSON.stringify(d, null, 2)) +
+      (d.commit ? `\n\n<span class="ok">Committed on branch ${esc(d.branch)} — review and merge yourself.</span>` : "");
+  } catch (e) { $("fixErr").textContent = e.message; $("fixOut").textContent = ""; }
+};
+</script>
+</body>
+</html>

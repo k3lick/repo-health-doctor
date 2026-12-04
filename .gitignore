@@ -1,0 +1,6 @@
+.env
+.doctor.pid
+.doctor.log
+.doctor.err.log
+__pycache__/
+*.pyc
